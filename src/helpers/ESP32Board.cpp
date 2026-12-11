@@ -21,7 +21,7 @@ bool ESP32Board::startOTAUpdate(const char* id, char reply[]) {
 
 #ifdef COMPANION_OTA
   if (WiFi.status() == WL_CONNECTED) {   // companion already on a WiFi network: the page is also served at its LAN IP
-    sprintf(reply, "Started: http://%s/update ou http://%s/update", WiFi.localIP().toString().c_str(), WiFi.softAPIP().toString().c_str());
+    sprintf(reply, "Started: http://%s/update or http://%s/update", WiFi.localIP().toString().c_str(), WiFi.softAPIP().toString().c_str());
   } else
 #endif
   sprintf(reply, "Started: http://%s/update", WiFi.softAPIP().toString().c_str());
