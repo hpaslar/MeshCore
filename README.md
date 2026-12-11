@@ -1,3 +1,15 @@
+> [!NOTE]
+> **Fork hpaslar/MeshCore — Companion com OTA (branch `companion-ota`)**
+>
+> Este fork é o MeshCore oficial (a release foi feita sobre `companion-v1.19.0`; a branch acompanha o `main` oficial) com uma única mudança: o comando **`start ota`** no firmware companion para ESP32 (build `heltec_v4_companion_radio_ble_ota`, Heltec V4 com OLED, Bluetooth + WiFi). Ele liga a mesma página de atualização web que já existe na repetidora e no room server, para atualizar a companion sem cabo.
+>
+> - Firmware pronto: [release companion-v1.19.0-ota](https://github.com/hpaslar/MeshCore/releases/tag/companion-v1.19.0-ota)
+> - Mudanças no código: [commit d953427](https://github.com/hpaslar/MeshCore/commit/d953427dff273e005dcbe89da6eb3c92fd4620bd) (`MyMesh.cpp`, `ESP32Board.cpp`, `variants/heltec_v4/platformio.ini`)
+> - Uso: mande `start ota` no terminal da companion e abra `http://<ip-da-placa>/update` (ou a rede WiFi `MeshCore-OTA` → `http://192.168.4.1/update`). Reinicie a placa no fim: a rede `MeshCore-OTA` é aberta, sem senha.
+> - Compilar: `pio run -e heltec_v4_companion_radio_ble_ota`
+>
+> Não é uma versão oficial do MeshCore. *This fork adds a `start ota` CLI command (web OTA updater) to the ESP32 companion firmware for the Heltec V4. Unofficial.*
+
 ## About MeshCore
 
 MeshCore is a lightweight, portable C++ library that enables multi-hop packet routing for embedded projects using LoRa and other packet radios. It is designed for developers who want to create resilient, decentralized communication networks that work without the internet.
