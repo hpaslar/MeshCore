@@ -7,7 +7,7 @@
 RTC_NOINIT_ATTR uint32_t _rtc_backup_time;
 RTC_NOINIT_ATTR uint32_t _rtc_backup_magic;
 
-#if defined(ADMIN_PASSWORD) && !defined(DISABLE_WIFI_OTA)   // Repeater or Room Server only
+#if (defined(ADMIN_PASSWORD) || defined(COMPANION_OTA)) && !defined(DISABLE_WIFI_OTA)   // Repeater, Room Server, or companion with COMPANION_OTA
 #include <WiFi.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
@@ -19,6 +19,11 @@ bool ESP32Board::startOTAUpdate(const char* id, char reply[]) {
   inhibit_sleep = true;   // prevent sleep during OTA
   WiFi.softAP("MeshCore-OTA", NULL);
 
+#ifdef COMPANION_OTA
+  if (WiFi.status() == WL_CONNECTED) {   // companion already on a WiFi network: the page is also served at its LAN IP
+    sprintf(reply, "Started: http://%s/update ou http://%s/update", WiFi.localIP().toString().c_str(), WiFi.softAPIP().toString().c_str());
+  } else
+#endif
   sprintf(reply, "Started: http://%s/update", WiFi.softAPIP().toString().c_str());
   MESH_DEBUG_PRINTLN("startOTAUpdate: %s", reply);
 
