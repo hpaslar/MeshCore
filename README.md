@@ -1,12 +1,12 @@
 > [!NOTE]
 > **hpaslar/MeshCore fork: companion firmware with web OTA (branch `companion-ota`)**
 >
-> This fork is the official MeshCore (the release was built from `companion-v1.19.0`; this branch also tracks the official `main`) with a single change: a **`start ota`** CLI command in the ESP32 companion firmware (build `heltec_v4_companion_radio_ble_ota`, Heltec V4 with OLED, Bluetooth + WiFi). It starts the same web update page that the repeater and room server firmware already have, so the companion can be updated without a cable.
+> This fork is the official MeshCore (the release was built from `companion-v1.19.0`; this branch also tracks the official `main`) with a single change: a **`start ota`** CLI command in the ESP32 companion firmware (builds `heltec_v4_companion_radio_ble_ota` for the Heltec V4 with OLED and `Heltec_v3_companion_radio_ble_ota` for the Heltec V3, both Bluetooth + WiFi). It starts the same web update page that the repeater and room server firmware already have, so the companion can be updated without a cable.
 >
 > - Prebuilt firmware: [release companion-v1.19.0-ota](https://github.com/hpaslar/MeshCore/releases/tag/companion-v1.19.0-ota)
-> - Code changes: `examples/companion_radio/MyMesh.cpp`, `src/helpers/ESP32Board.cpp`, `variants/heltec_v4/platformio.ini`
+> - Code changes: `examples/companion_radio/MyMesh.cpp`, `src/helpers/ESP32Board.cpp`, `variants/heltec_v4/platformio.ini`, `variants/heltec_v3/platformio.ini`
 > - Usage: send `start ota` in the companion's CLI and open `http://<device-ip>/update` (or join the `MeshCore-OTA` WiFi network and open `http://192.168.4.1/update`). Reboot the device when done: the `MeshCore-OTA` network is open, with no password.
-> - Build: `pio run -e heltec_v4_companion_radio_ble_ota`
+> - Build: `pio run -e heltec_v4_companion_radio_ble_ota` or `pio run -e Heltec_v3_companion_radio_ble_ota`
 >
 > This is not an official MeshCore release.
 
