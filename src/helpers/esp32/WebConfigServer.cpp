@@ -115,6 +115,9 @@ static const char* wcCliUnavailable(const char* cmd) {
   // ESP32Board::startOTAUpdate() does `new AsyncWebServer(80)` with no bind
   // check and answers "Started" regardless. The portal already holds port 80,
   // so from here it can only leak the allocation, inhibit sleep, and lie.
+#ifdef WEBCONFIG_AUTO_LAN
+  if (strcmp(cmd, "start ota") == 0) return NULL;  // MyMesh closes this portal first, then opens the upload page
+#endif
   if (strncmp(cmd, "start ota", 9) == 0) {
     return "start ota needs port 80, which this portal is using. "
            "Run it from the serial console, or use `ota update`.";
