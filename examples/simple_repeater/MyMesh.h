@@ -30,6 +30,9 @@
 #include "helpers/bridges/ObserverBridgeControl.h"
 #define WITH_BRIDGE
 #include "helpers/esp32/WebConfigServer.h"   // defines WITH_WEBCONFIG on ESP32
+#ifdef WEBCONFIG_AUTO_LAN
+#include "helpers/esp32/HttpPort80Lease.h"
+#endif
 #endif
 
 #ifdef WITH_SNMP
@@ -54,6 +57,7 @@
 #include <helpers/RegionMap.h>
 #include <helpers/RoutingPolicy.h>
 #include "RateLimiter.h"
+#include "Firewall.h"
 
 
 struct RepeaterStats {
@@ -113,6 +117,11 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks
   uint8_t reply_path_len;
   TransportKeyStore key_store;
   RegionMap region_map, temp_map;
+  Firewall _fw;
+  void fwLoad();
+  void fwSave();
+  bool fwAllow(const mesh::Packet* pkt);
+  void fwCommand(char* command, char* reply);
   RegionEntry* load_stack[8];
   RegionEntry* recv_pkt_region;
   TransportKey default_scope;
@@ -150,6 +159,17 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks
 #endif
 #ifdef WITH_WEBCONFIG
   WebConfigServer* _webconfig = NULL;  // heap-allocated while running, freed on stop
+#ifdef WEBCONFIG_AUTO_LAN
+  bool _wc_auto = true;           // cleared by `stop webconfig`, set again by `start webconfig` or a reboot
+  uint32_t _wc_auto_next_try = 20000;  // millis(); let MQTT settle after boot
+  void autoStartWebConfig();
+  unsigned long _wc_ota_at = 0;   // millis() when the page hands port 80 to `start ota`; 0 = none pending
+  bool scheduleWebOta(char* reply);
+  void serviceWebOta();
+#endif
+  bool _wc_batch_active = false;       // coalesce bridge restarts during a config batch
+  bool _wc_restart_pending = false;
+  uint8_t _wc_slot_restart_mask = 0;
 #endif
 
 #if defined(WITH_MQTT_NEIGHBORS)

@@ -637,7 +637,135 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
       return false;
     }
   }
+  if (!fwAllow(packet)) return false;
   return true;
+}
+
+// ---- forwarding firewall ------------------------------------------------
+
+#define FW_FILE "/firewall"
+
+void MyMesh::fwLoad() {
+  if (!_fs->exists(FW_FILE)) return;
+#if defined(RP2040_PLATFORM)
+  File f = _fs->open(FW_FILE, "r");
+#else
+  File f = _fs->open(FW_FILE);
+#endif
+  if (!f) return;
+  uint8_t hdr[4];
+  if (f.read(hdr, 4) == 4 && hdr[0] == 'F' && hdr[1] == 'W' && hdr[2] == 1) {
+    _fw.enabled = hdr[3] ? 1 : 0;
+    for (int i = 0; i < FW_MAX_RULES; i++) {
+      FwRule r;
+      if (f.read((uint8_t*)&r, sizeof(r)) != sizeof(r)) break;
+      r.hits = 0;
+      _fw.rules[i] = r;
+    }
+  }
+  f.close();
+}
+
+void MyMesh::fwSave() {
+#if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
+  _fs->remove(FW_FILE);
+  File f = _fs->open(FW_FILE, FILE_O_WRITE);
+#elif defined(RP2040_PLATFORM)
+  File f = _fs->open(FW_FILE, "w");
+#else
+  File f = _fs->open(FW_FILE, "w", true);
+#endif
+  if (!f) return;
+  uint8_t hdr[4] = {'F', 'W', 1, _fw.enabled};
+  f.write(hdr, 4);
+  for (int i = 0; i < FW_MAX_RULES; i++) {
+    FwRule r = _fw.rules[i];
+    r.hits = 0;
+    f.write((uint8_t*)&r, sizeof(r));
+  }
+  f.close();
+}
+
+bool MyMesh::fwAllow(const mesh::Packet* pkt) {
+  if (!_fw.enabled || _fw.count() == 0) return true;
+  FwPacketInfo p;
+  memset(&p, 0, sizeof(p));
+  p.type = pkt->getPayloadType();
+  p.route = pkt->isRouteFlood() ? FW_ROUTE_FLOOD : FW_ROUTE_DIRECT;
+  switch (p.type) {
+    case PAYLOAD_TYPE_REQ:
+    case PAYLOAD_TYPE_RESPONSE:
+    case PAYLOAD_TYPE_TXT_MSG:
+    case PAYLOAD_TYPE_PATH:          // payload: dest hash, src hash, MAC, ...
+      if (pkt->payload_len >= 2) { p.has_src = 1; p.src = pkt->payload[1]; }
+      break;
+    case PAYLOAD_TYPE_ADVERT:        // payload starts with the full public key
+      if (pkt->payload_len >= 1) { p.has_src = 1; p.src = pkt->payload[0]; }
+      break;
+    default:
+      break;
+  }
+  p.path = pkt->path;
+  p.path_hash_size = pkt->getPathHashSize();
+  p.path_count = pkt->getPathHashCount();
+  p.airtime_ms = _radio->getEstAirtimeFor(pkt->getRawLength());
+  uint8_t h[MAX_HASH_SIZE];
+  pkt->calculatePacketHash(h);
+  memcpy(&p.pkt_hash, h, 4);
+  bool ok = _fw.allow(p, millis(), getRTCClock()->getCurrentTime());
+  if (!ok) MESH_DEBUG_PRINTLN("allowPacketForward: blocked by firewall (type %d)", p.type);
+  return ok;
+}
+
+void MyMesh::fwCommand(char* command, char* reply) {
+  char* arg = command + 2;
+  while (*arg == ' ') arg++;
+  uint32_t now = getRTCClock()->getCurrentTime();
+  if (*arg == 0 || strcmp(arg, "status") == 0) {
+    sprintf(reply, "fw %s, %d rules, dropped %lu, limited %lu", _fw.enabled ? "on" : "off", _fw.count(),
+            (unsigned long)_fw.total_dropped, (unsigned long)_fw.total_limited);
+  } else if (strcmp(arg, "on") == 0 || strcmp(arg, "off") == 0) {
+    _fw.enabled = arg[1] == 'n';
+    fwSave();
+    sprintf(reply, "OK - fw %s", _fw.enabled ? "on" : "off");
+  } else if (memcmp(arg, "add ", 4) == 0) {
+    char err[64];
+    int n = _fw.add(arg + 4, now, err, sizeof(err));
+    if (n > 0) {
+      fwSave();
+      _fw.describe(n, reply, 150, now);
+    } else {
+      strcpy(reply, err);
+    }
+  } else if (memcmp(arg, "del ", 4) == 0) {
+    if (_fw.del(atoi(arg + 4))) { fwSave(); strcpy(reply, "OK"); } else strcpy(reply, "Err - no such rule");
+  } else if (strcmp(arg, "clear") == 0) {
+    _fw.clear();
+    fwSave();
+    strcpy(reply, "OK - all rules removed");
+  } else if (memcmp(arg, "show ", 5) == 0) {
+    int n = atoi(arg + 5);
+    if (n >= 1 && n <= FW_MAX_RULES && _fw.rules[n - 1].used) _fw.describe(n, reply, 150, now);
+    else strcpy(reply, "Err - no such rule");
+  } else if (strcmp(arg, "list") == 0) {
+    // The web console and the serial port both call with timestamp 0, so the
+    // reply always carries the rules; what does not fit is counted at the end.
+    int total = _fw.count(), shown = 0;
+    reply[0] = 0;
+    for (int i = 1; i <= FW_MAX_RULES; i++) {
+      if (!_fw.rules[i - 1].used) continue;
+      char line[160];
+      _fw.describe(i, line, sizeof(line), now);
+      if (strlen(reply) + strlen(line) + 1 > 120) break;
+      if (reply[0]) strcat(reply, "\n");
+      strcat(reply, line);
+      shown++;
+    }
+    if (total == 0) strcpy(reply, "no rules");
+    else if (shown < total) sprintf(reply + strlen(reply), "\n+%d more: fw show <n>", total - shown);
+  } else {
+    strcpy(reply, "Err - fw [status|on|off|add <rule>|del <n>|show <n>|list|clear]");
+  }
 }
 
 const char *MyMesh::getLogDateTime() {
@@ -1349,6 +1477,7 @@ void MyMesh::begin(FILESYSTEM *fs) {
   acl.load(_fs, self_id);
   // TODO: key_store.begin();
   region_map.load(_fs);
+  fwLoad();
 
   // establish default-scope
   {
@@ -1637,7 +1766,61 @@ void MyMesh::clearStats() {
 }
 
 #ifdef WITH_WEBCONFIG
+#ifdef WEBCONFIG_AUTO_LAN
+// Open the LAN config page without waiting for a CLI command, so a node whose
+// radio has gone deaf can still be managed over WiFi. Called every loop.
+void MyMesh::autoStartWebConfig() {
+  if (!_wc_auto || _webconfig || _wc_ota_at) return;
+  if (HttpPort80Lease::current().load(std::memory_order_acquire) != HttpPort80Lease::Owner::None) return;  // OTA page is up
+  const uint32_t now = millis();
+  if ((int32_t)(now - _wc_auto_next_try) < 0) return;
+  _wc_auto_next_try = now + 15000;
+  if (!mqttNetworkSetupComplete(_cli.getObserverPrefs())) return;  // first-run setup has its own path
+  if (!activeNetworkLink().isConnected()) return;
+  if (_prefs.password[0] == 0 || strcmp(_prefs.password, ADMIN_PASSWORD) == 0) {
+    Serial.println("WC: auto-start skipped, change the admin password first");
+    _wc_auto_next_try = now + 60000;  // remind about once a minute
+    return;
+  }
+  char reply[160];
+  startWebConfig(false, reply);
+  Serial.println(reply);
+}
+
+// `start ota` while the LAN page is open: both need port 80, so answer first,
+// then close the page and open the upload page in its place. When the OTA
+// session times out, autoStartWebConfig() brings the config page back.
+bool MyMesh::scheduleWebOta(char* reply) {
+  if (!_webconfig || _webconfig->mode() != WebConfigServer::MODE_LAN) return false;
+  if (!activeNetworkLink().isConnected()) return false;  // never fall back to the open SoftAP from here
+  _wc_ota_at = futureMillis(6000);
+  if (_wc_ota_at == 0) _wc_ota_at = 1;
+  snprintf(reply, 160, "OK - in ~10 s open http://%s/update (15 min limit)",
+           activeNetworkLink().localIP().toString().c_str());
+  return true;
+}
+
+void MyMesh::serviceWebOta() {
+  if (!_wc_ota_at || !millisHasNowPassed(_wc_ota_at)) return;
+  if (_webconfig) {
+    if (_webconfig->isRunning()) _webconfig->requestStop();
+    return;  // loop() finishes the teardown; retry on the next pass
+  }
+  _wc_ota_at = 0;
+  char reply[160];
+  strcpy(reply, "Error: network lost, OTA cancelled");
+  if (activeNetworkLink().isConnected()) {
+    reply[0] = 0;
+    _cli.getBoard()->startOTAUpdate(_prefs.node_name, reply, false);
+  }
+  Serial.println(reply);
+}
+#endif
+
 bool MyMesh::startWebConfig(bool force_ap, char* reply) {
+#ifdef WEBCONFIG_AUTO_LAN
+  _wc_auto = true;
+#endif
   if (_webconfig && (_webconfig->isRunning() || _webconfig->isStopping())) {
     strcpy(reply, _webconfig->isStopping() ? "Err: webconfig still stopping, retry shortly"
                                            : "Err: webconfig already running");
@@ -1667,6 +1850,9 @@ bool MyMesh::startWebConfig(bool force_ap, char* reply) {
 }
 
 bool MyMesh::stopWebConfig(char* reply) {
+#ifdef WEBCONFIG_AUTO_LAN
+  _wc_auto = false;
+#endif
   if (!_webconfig || !_webconfig->isRunning()) {
     strcpy(reply, "Err: webconfig not running");
     return true;
@@ -1853,6 +2039,12 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   } else if (memcmp(command, "discover.scopes", 15) == 0) {
     strcpy(reply, "Err - neighbors not enabled in this build");
 #endif
+#ifdef WEBCONFIG_AUTO_LAN
+  } else if (strcmp(command, "start ota") == 0 && scheduleWebOta(reply)) {
+    // reply already set; serviceWebOta() does the switch
+#endif
+  } else if (memcmp(command, "fw", 2) == 0 && (command[2] == 0 || command[2] == ' ')) {
+    fwCommand(command, reply);
   } else{
     _cli.handleCommand(sender_timestamp, command, reply);  // common CLI commands
   }
@@ -1911,6 +2103,10 @@ void MyMesh::loop() {
 #endif
 
 #ifdef WITH_WEBCONFIG
+#ifdef WEBCONFIG_AUTO_LAN
+  serviceWebOta();
+  autoStartWebConfig();
+#endif
   if (_webconfig) {
     _webconfig->tick(millis());
     if (!_webconfig->isRunning() && !_webconfig->isStopping()) {
