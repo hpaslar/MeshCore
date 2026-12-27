@@ -21,6 +21,7 @@ report its problems to those projects.
 | Firewall build on hardware | An earlier build ran on a Heltec V4.3, **with no rules configured** |
 | Rules on live radio traffic | **Not tested yet** |
 | Self-opening page, `start ota` from the page | Compiles; **not tested on a board yet** |
+| Xiao nRF52840 build | Compiles; **not tested on a board yet** |
 
 Keep USB access to the board for the first install and the first web update. If an image doesn't boot, USB is the only
 way back.
@@ -32,6 +33,22 @@ Prebuilt files are for the **Heltec WiFi LoRa 32 V4 (OLED)** only. Don't flash t
 The build starts on the preset used in São Paulo, Brazil: **923.125 MHz, 62.5 kHz, SF8, CR 4/8**. If your network uses
 other settings, change them before you connect to the mesh (see step 3 below). You are responsible for following your
 local radio rules.
+
+### Seeed XIAO nRF52840 build (firewall only)
+
+A separate prebuilt file is also offered for the **Seeed XIAO nRF52840** repeater. This board has no WiFi, so it only
+gets the **firewall**: there is no config page, no browser update, and no MQTT observer. Everything else in this
+document (firewall commands, rule syntax, examples) is the same.
+
+Flash it with [adafruit-nrfutil](https://pypi.org/project/adafruit-nrfutil/):
+
+```bash
+pip install adafruit-nrfutil
+adafruit-nrfutil --verbose dfu serial --package xiao_nrf52_repeater.zip -p YOUR-SERIAL-PORT -b 115200 --singlebank --touch 1200
+```
+
+Replace `YOUR-SERIAL-PORT` with the board's serial port, such as `/dev/ttyACM0` or `COM5`. After flashing, set the
+radio and admin password the same way as in [First setup](#first-setup), over a serial console.
 
 ## Install
 
