@@ -6,9 +6,12 @@ This branch adds three things to the MeshCore **repeater + MQTT observer** firmw
 2. **Config page that opens by itself** on your local network, so you can still manage a node whose radio stopped hearing.
 3. **`start ota` from the config page**: update the firmware from a browser, without USB or radio access.
 
-It is based on [agessaman/MeshCore](https://github.com/agessaman/MeshCore) at commit `4739eeb` (v1.18.0), a fork of
-[meshcore-dev/MeshCore](https://github.com/meshcore-dev/MeshCore). This is an unofficial build. Please don't report its
-problems to those projects.
+It is based on [agessaman/MeshCore](https://github.com/agessaman/MeshCore)'s `release/observer-1.19.0` branch (v1.19.0), a
+fork of [meshcore-dev/MeshCore](https://github.com/meshcore-dev/MeshCore). This is an unofficial build. Please don't
+report its problems to those projects.
+
+> A v1.18.0 build of this same firewall also exists, on the
+> [`observer-firewall`](https://github.com/hpaslar/MeshCore/tree/observer-firewall) branch.
 
 ## Status: experimental
 
@@ -224,7 +227,7 @@ fw add via=5c1d drop ttl=2h
 With [PlatformIO](https://platformio.org/) installed:
 
 ```bash
-git clone -b observer-firewall https://github.com/hpaslar/MeshCore.git
+git clone -b observer-firewall-1.19 https://github.com/hpaslar/MeshCore.git
 ```
 
 ```bash
